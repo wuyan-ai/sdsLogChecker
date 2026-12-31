@@ -4,7 +4,7 @@ import re
 import argparse
 from datetime import datetime
 from utils import MultiCastConnection
-from utils.download import batchDownloadLog
+from analyzer.fileservice_analyzer import FileServiceLogAnalyzer
 from analyzer.tx_analyzer import TxLogAnalyzer
 from analyzer.auth_analyzer import AuthLogAnalyzer
 from analyzer.gateway_analyzer import GatewayLogAnalyzer
@@ -47,17 +47,21 @@ def start(config_file=None):
         elif cfg_file == 'parseconfig_gateway.properties':
             analyzer = GatewayLogAnalyzer(properties)
         elif cfg_file == 'parseconfig_fileservice.properties':
-            analyzer = GatewayLogAnalyzer(properties)
+            analyzer = FileServiceLogAnalyzer(properties)
         else:
             print(f"未知的日志解析类型 {soure_log_file_name}，暂时跳过")
             continue
         
         if properties.get('downloadSwitch') == 'Y':
             print(datetime.now())
+            from utils.download import batchDownloadLog
             batchDownloadLog(properties)
             print(datetime.now())
 
         resMessage = analyzer.batchAnalysisLog()
+        if properties.get('multicastSwitch', 'Y') != 'Y':
+            print(resMessage)
+            continue
         mes = {"host": "Static_File", "item": [{"key": "staticFileInfo", "value": [resMessage]}]}
         try:
             MultiCastConnection.sendMesssage(mes, properties.get('local_host', '127.0.0.1'), properties.get('multicast_group', ''), int(properties.get('multicast_port', 0)))
@@ -68,8 +72,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='自动下载并检查 SDS 日志')
     parser.add_argument(
         '--config',
-        choices=('parseconfig_transaction.properties', 'parseconfig_auth.properties'),
-        help='只运行指定配置；不指定时依次运行 transaction 和 auth'
+        choices=('parseconfig_transaction.properties', 'parseconfig_auth.properties', 'parseconfig_gateway.properties', 'parseconfig_fileservice.properties'),
+        help='只运行指定配置；不指定时依次运行 transaction、auth、gateway 和 fileservice'
     )
     args = parser.parse_args()
     start(config_file=args.config)
